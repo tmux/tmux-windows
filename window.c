@@ -1,4 +1,4 @@
-/* $OpenBSD: window.c,v 1.401 2026/12/04 13:51:23 nicm Exp $ */
+/* $OpenBSD: window.c,v 1.404 2026/12/14 09:37:31 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -558,11 +558,11 @@ window_pane_remove_ref(struct window_pane *wp, const char *from)
 }
 
 void
-window_set_name(struct window *w, const char *new_name, int untrusted)
+window_set_name(struct window *w, const char *new_name, int flags)
 {
 	char	*last, *name;
 
-	name = clean_name(new_name, untrusted);
+	name = clean_name(new_name, flags|CLEAN_NOSLASH);
 	if (name != NULL) {
 		last = xstrdup(w->name);
 		free(w->name);
@@ -2017,13 +2017,15 @@ window_pane_set_prompt(struct window_pane *wp, struct client *c,
 
 /* Replace program status. */
 void
-window_pane_set_program_status(struct window_pane *wp, char *state, char *name,
-    char *message)
+window_pane_set_program_status(struct window_pane *wp, char *state, char *kind,
+    char *name, char *message)
 {
 	free(wp->program_state);
+	free(wp->program_kind);
 	free(wp->program_name);
 	free(wp->program_message);
 	wp->program_state = state;
+	wp->program_kind = kind;
 	wp->program_name = name;
 	wp->program_message = message;
 	if (~wp->flags & PANE_DESTROYED)
@@ -2040,7 +2042,7 @@ window_pane_clear_program_status(struct window_pane *wp, int all)
 		return;
 	if (!all && (strcmp(ps, "done") == 0 || strcmp(ps, "error") == 0))
 		return;
-	window_pane_set_program_status(wp, NULL, NULL, NULL);
+	window_pane_set_program_status(wp, NULL, NULL, NULL, NULL);
 }
 
 /* Close a pane prompt. */
@@ -2239,6 +2241,28 @@ window_pane_is_visible(struct window_pane *wp)
 	if (~wp->window->flags & WINDOW_ZOOMED)
 		return (1);
 	return (wp->layout_cell != NULL);
+}
+
+int
+window_pane_update_visible(struct window_pane *wp)
+{
+	int	visible = (wp->visible_scenes != 0);
+
+	if (wp->flags & PANE_DESTROYED)
+		return (0);
+	if (visible && (~wp->flags & PANE_VISIBLE)) {
+		log_debug("%s: %%%u visible", __func__, wp->id);
+		wp->flags |= PANE_VISIBLE;
+		events_fire_pane("pane-visible", wp);
+		return (1);
+	}
+	if (!visible && (wp->flags & PANE_VISIBLE)) {
+		log_debug("%s: %%%u invisible", __func__, wp->id);
+		wp->flags &= ~PANE_VISIBLE;
+		events_fire_pane("pane-invisible", wp);
+		return (1);
+	}
+	return (0);
 }
 
 int

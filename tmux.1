@@ -1,4 +1,4 @@
-.\" $OpenBSD: tmux.1,v 1.1218 2026/12/09 12:05:03 nicm Exp $
+.\" $OpenBSD: tmux.1,v 1.1222 2026/12/14 09:37:31 nicm Exp $
 .\"
 .\" Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
 .\"
@@ -14,7 +14,7 @@
 .\" IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING
 .\" OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 .\"
-.Dd $Mdocdate: December 9 2026 $
+.Dd $Mdocdate: December 14 2026 $
 .Dt TMUX 1
 .Os
 .Sh NAME
@@ -5420,6 +5420,19 @@ for all terminal types matching
 The terminal entry value is passed through
 .Xr strunvis 3
 before interpretation.
+.It Xo Ic unicode\-cluster\-width
+.Op Cm 1 | 2 | separate
+.Xc
+Set the width of Unicode clusters such as Indic conjuncts or consonants with a
+vowel sign.
+With
+.Cm 1
+or
+.Cm 2 ,
+the characters in a cluster share a cell of that width.
+With
+.Cm separate ,
+each character keeps its own width.
 .It Ic user\-keys[] Ar key
 Set list of user-defined key escape sequences.
 Each item is associated with a key named
@@ -6915,6 +6928,10 @@ option is on.
 Run when the focus exits a pane, if the
 .Ic focus\-events
 option is on.
+.It pane\-invisible
+Run when a pane is no longer visible on any attached client (control mode
+clients are not counted).
+This hook is not run when a pane is destroyed.
 .It pane\-mode\-changed
 Run when a pane changes mode.
 .It pane\-mode\-entered
@@ -6937,6 +6954,9 @@ escape sequence.
 Run when an OSC 133 shell prompt starts in a pane.
 .It pane\-title\-changed
 Run when a pane title is changed.
+.It pane\-visible
+Run when a pane becomes visible on an attached client (control mode clients
+are not counted).
 .It session\-closed
 Run when a session is closed.
 .It session\-created
@@ -7862,6 +7882,7 @@ The following variables are available, where appropriate:
 .It Li "pane_private_modes" Ta "" Ta "List of enabled DECSET private modes"
 .It Li "pane_pb_state" Ta "" Ta "Pane progress bar state, one of hidden, normal, error, indeterminate, paused (can be set by application)"
 .It Li "pane_pb_progress" Ta "" Ta "Pane progress bar progress percentage (can be set by application)"
+.It Li "pane_program_kind" Ta "" Ta "Application-supplied reason for the OSC 7501 blocked state (up to 32 bytes of input)"
 .It Li "pane_program_message" Ta "" Ta "OSC 7501 program message"
 .It Li "pane_program_name" Ta "" Ta "OSC 7501 program name"
 .It Li "pane_program_state" Ta "" Ta "OSC 7501 program state: idle, working, done, blocked or error"
@@ -7878,6 +7899,7 @@ The following variables are available, where appropriate:
 .It Li "pane_unseen_changes" Ta "" Ta "1 if there were changes in pane while in mode"
 .It Li "pane_unzoomed_height" Ta "" Ta "Height of pane when not zoomed"
 .It Li "pane_unzoomed_width" Ta "" Ta "Width of pane when not zoomed"
+.It Li "pane_visible" Ta "" Ta "1 if pane is visible on a client"
 .It Li "pane_width" Ta "" Ta "Width of pane"
 .It Li "pane_x" Ta "" Ta "X position of pane"
 .It Li "pane_y" Ta "" Ta "Y position of pane"
@@ -8927,10 +8949,17 @@ command works only if at least one client is attached.
 .Tg clearhist
 .It Xo Ic clear\-history
 .Op Fl H
+.Op Fl l Op Ar lines
 .Op Fl t Ar target\-pane
 .Xc
 .D1 Pq alias: Ic clearhist
 Remove and free the history for the specified pane.
+.Fl l
+also clears the screen, keeping the last
+.Ar lines
+lines ending at the cursor and moving them to the top.
+If the count is omitted, only the cursor line is kept.
+Zero clears the entire screen.
 .Fl H
 also removes all hyperlinks.
 .Tg deleteb

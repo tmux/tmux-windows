@@ -1,4 +1,4 @@
-/* $OpenBSD: tmux.h,v 1.1525 2026/12/10 12:13:43 nicm Exp $ */
+/* $OpenBSD: tmux.h,v 1.1535 2026/12/14 14:42:22 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -152,6 +152,11 @@ struct winlink;
 #define VISUAL_ON 1
 #define VISUAL_BOTH 2
 
+/* Unicode cluster option values. */
+#define UNICODE_CLUSTER_NARROW 0
+#define UNICODE_CLUSTER_WIDE 1
+#define UNICODE_CLUSTER_SEPARATE 2
+
 /* Key modifier bits. */
 #define KEYC_META            0x00100000000000ULL
 #define KEYC_CTRL            0x00200000000000ULL
@@ -165,6 +170,7 @@ struct winlink;
 #define KEYC_BUILD_MODIFIERS 0x10000000000000ULL
 #define KEYC_VI		     0x20000000000000ULL
 #define KEYC_SENT	     0x40000000000000ULL
+#define KEYC_PASTE	     0x80000000000000ULL
 
 /* Masks for key bits. */
 #define KEYC_MASK_TYPE       0x0000ff00000000ULL
@@ -702,7 +708,6 @@ enum tty_code_code {
 	TTYC_OL,
 	TTYC_OP,
 	TTYC_RECT,
-	TTYC_REP,
 	TTYC_REV,
 	TTYC_RGB,
 	TTYC_RI,
@@ -1446,6 +1451,10 @@ struct window_pane {
 #define PANE_CLOSEONCANCEL 0x400000
 #define PANE_UTMP 0x800000
 #define PANE_SYNCSEEN 0x1000000
+#define PANE_VISIBLE 0x2000000
+
+	u_int		 visible_scenes;
+	uint64_t	 visible_scene_generation;
 
 	u_int		 sb_slider_y;
 	u_int		 sb_slider_h;
@@ -1487,6 +1496,7 @@ struct window_pane {
 	struct input_ctx *ictx;
 
 	char		*program_state;
+	char		*program_kind;
 	char		*program_name;
 	char		*program_message;
 
@@ -1967,7 +1977,7 @@ struct tty {
 #define TTY_WINSZQUERY 0x1000
 #define TTY_WAITFG 0x2000
 #define TTY_WAITBG 0x4000
-#define TTY_BRACKETPASTE 0x8000
+/* 0x8000 unused */
 #define TTY_HAVESYNC 0x10000
 #define TTY_HAVEKITTYGRAPHICS 0x20000
 #define TTY_WINSZPIXELS 0x40000
@@ -2484,8 +2494,8 @@ struct client {
 #define CLIENT_CONTROL_WAITEXIT 0x200000000ULL
 #define CLIENT_WINDOWSIZECHANGED 0x400000000ULL
 #define CLIENT_CONTROL_NEWLAYOUTS 0x800000000ULL
-#define CLIENT_BRACKETPASTING 0x1000000000ULL
-#define CLIENT_ASSUMEPASTING 0x2000000000ULL
+#define CLIENT_BRACKETPASTE 0x1000000000ULL
+#define CLIENT_ASSUMEPASTE 0x2000000000ULL
 #define CLIENT_WRITE_ACK 0x4000000000ULL
 #define CLIENT_NO_DETACH_ON_DESTROY 0x8000000000ULL
 #define CLIENT_CONTROL_DISCARD 0x10000000000ULL
@@ -2753,6 +2763,10 @@ struct sort_criteria {
 	int		 reversed;
 	enum sort_order	*order_seq; /* available sort orders */
 };
+
+/* Flags for cleaning names. */
+#define CLEAN_UNTRUSTED 0x1
+#define CLEAN_NOSLASH 0x2
 
 /* tmux.c */
 extern struct options	*global_options;
@@ -3119,8 +3133,8 @@ void	tty_region_off(struct tty *);
 void	tty_margin_off(struct tty *);
 void	tty_cursor(struct tty *, u_int, u_int);
 int	tty_fake_bce(const struct tty *, const struct grid_cell *, u_int);
-void	tty_clear_line(struct tty *, const struct grid_cell *, u_int, u_int,
-	    u_int, u_int, int);
+void	tty_clear_line(struct tty *, const struct grid_cell *,
+	    const struct tty_style_ctx *, u_int, u_int, u_int, int);
 void	tty_repeat_space(struct tty *, u_int);
 void	tty_clipboard_query(struct tty *);
 void	tty_putcode(struct tty *, enum tty_code_code);
@@ -3522,7 +3536,7 @@ void	 server_client_lost(struct client *);
 void	 server_client_suspend(struct client *);
 void	 server_client_detach(struct client *, enum msgtype);
 void	 server_client_exec(struct client *, const char *);
-void	 server_client_loop(void);
+int	 server_client_loop(void);
 const char *server_client_get_cwd(struct client *, struct session *);
 void	 server_client_set_flags(struct client *, const char *);
 void	 server_client_size_changed(struct client *, u_int, u_int);
@@ -3632,10 +3646,7 @@ void	 input_parse_pane(struct window_pane *);
 void	 input_parse_buffer(struct window_pane *, const u_char *, size_t);
 void	 input_parse_screen(struct input_ctx *, struct screen *,
 	     screen_write_init_ctx_cb, void *, const u_char *, size_t);
-void	 input_reply(struct input_ctx *, int, const char *,
-	     ...) printflike(3, 4);
-void	 input_reply_clipboard(struct bufferevent *, const char *, size_t,
-	     const char *, char);
+void	 input_reply(struct input_ctx *, const char *, ...) printflike(2, 3);
 void	 input_set_buffer_size(size_t);
 void	 input_request_reply(struct client *, enum input_request_type, void *);
 void	 input_cancel_requests(struct client *);
@@ -3852,7 +3863,9 @@ void	 screen_write_alternateoff(struct screen_write_ctx *,
 void	 redraw_screen(struct client *);
 void	 redraw_pane(struct client *, struct window_pane *);
 void	 redraw_pane_scrollbar(struct client *, struct window_pane *);
-void	 redraw_free_scene(struct redraw_scene *);
+void	 redraw_free_scene(struct client *);
+void	 redraw_check_scene(struct client *);
+void	 redraw_update_scenes(void);
 int	 redraw_client_has_window(struct client *, struct window *);
 void	 redraw_invalidate_scene(struct window *);
 void	 redraw_invalidate_all_scenes(void);
@@ -3984,7 +3997,7 @@ void		 window_pane_set_prompt(struct window_pane *, struct client *,
 		     enum prompt_type);
 void		 window_pane_clear_prompt(struct window_pane *);
 void		 window_pane_set_program_status(struct window_pane *, char *,
-		     char *, char *);
+		     char *, char *, char *);
 void		 window_pane_clear_program_status(struct window_pane *, int);
 int		 window_pane_has_prompt(struct window_pane *);
 void		 window_pane_update_prompt(struct window_pane *, const char *,
@@ -3992,6 +4005,7 @@ void		 window_pane_update_prompt(struct window_pane *, const char *,
 enum prompt_key_result window_pane_prompt_key(struct window_pane *,
 		     struct client *, key_code, struct mouse_event *);
 int		 window_pane_is_visible(struct window_pane *);
+int		 window_pane_update_visible(struct window_pane *);
 int		 window_pane_exited(struct window_pane *);
 u_int		 window_pane_search(struct window_pane *, const char *, int,
 		     int);
@@ -4332,6 +4346,7 @@ void		 session_update_history(struct session *);
 int		 utf8_in_ranges(int, const struct utf8_range *, u_int);
 enum utf8_state	 utf8_towc(const struct utf8_data *, int *);
 enum utf8_state	 utf8_fromwc(int wc, struct utf8_data *);
+enum utf8_state	 utf8_next_codepoint(const struct utf8_data *, u_int *, int *);
 int		 utf8_has_whitespace(const struct utf8_data *);
 void		 utf8_update_width_cache(void);
 utf8_char	 utf8_build_one(u_char);
@@ -4343,8 +4358,10 @@ void		 utf8_set(struct utf8_data *, u_char);
 void		 utf8_copy(struct utf8_data *, const struct utf8_data *);
 enum utf8_state	 utf8_open(struct utf8_data *, u_char);
 enum utf8_state	 utf8_append(struct utf8_data *, u_char);
+enum utf8_state	 utf8_read(struct utf8_data *, const char **);
 int		 utf8_isvalid(const char *);
 int		 utf8_ambiguous_is_wide(void);
+int		 utf8_get_cluster_width(void);
 size_t		 utf8_strvis(char *, const char *, size_t, int);
 size_t		 utf8_stravis(char **, const char *, int);
 size_t		 utf8_stravisx(char **, const char *, size_t, int);
@@ -4369,6 +4386,10 @@ int		 utf8_has_zwj(const struct utf8_data *);
 int		 utf8_is_zwj(const struct utf8_data *);
 int		 utf8_is_vs(const struct utf8_data *);
 int		 utf8_is_hangul_filler(const struct utf8_data *);
+int		 utf8_starts_cluster(const struct utf8_data *);
+int		 utf8_join(const struct utf8_data *,
+		    const struct utf8_data *, u_int *);
+const char	*utf8_join_cluster(struct utf8_data *, const char *);
 int		 utf8_should_combine(const struct utf8_data *,
 		    const struct utf8_data *);
 enum hanguljamo_state hanguljamo_check_state(const struct utf8_data *,
