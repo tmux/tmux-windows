@@ -97,6 +97,7 @@ Windows Server 2022 and 2025 (x64) and Windows 11 (Arm64).
   typically start a shell from that environment, such as Bash. They can
   also launch Windows programs such as Command Prompt and PowerShell.
   The packages require their respective runtimes and use Unix-style paths.
+  On Arm64 Windows they run under x64 emulation.
   In a test on the same machine, opening a new tmux window took about
   40 ms with the native build and 80 to 95 ms with those packages.
 
