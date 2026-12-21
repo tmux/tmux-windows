@@ -1,4 +1,4 @@
-/* $OpenBSD: format.c,v 1.445 2026/12/14 10:22:04 nicm Exp $ */
+/* $OpenBSD: format.c,v 1.447 2026/12/21 08:30:24 nicm Exp $ */
 
 /*
  * Copyright (c) 2011 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -1494,6 +1494,24 @@ format_cb_alternate_on(struct format_tree *ft)
 	return (NULL);
 }
 
+/* Callback for alternate_saved_height. */
+static void *
+format_cb_alternate_saved_height(struct format_tree *ft)
+{
+	if (ft->wp != NULL && ft->wp->base.saved_grid != NULL)
+		return (format_printf("%u", ft->wp->base.saved_grid->sy));
+	return (NULL);
+}
+
+/* Callback for alternate_saved_width. */
+static void *
+format_cb_alternate_saved_width(struct format_tree *ft)
+{
+	if (ft->wp != NULL && ft->wp->base.saved_grid != NULL)
+		return (format_printf("%u", ft->wp->base.saved_grid->sx));
+	return (NULL);
+}
+
 /* Callback for alternate_saved_x. */
 static void *
 format_cb_alternate_saved_x(struct format_tree *ft)
@@ -2003,6 +2021,15 @@ format_cb_history_limit(struct format_tree *ft)
 {
 	if (ft->wp != NULL)
 		return (format_printf("%u", ft->wp->base.grid->hlimit));
+	return (NULL);
+}
+
+/* Callback for history_scrolled. */
+static void *
+format_cb_history_scrolled(struct format_tree *ft)
+{
+	if (ft->wp != NULL)
+		return (format_printf("%u", ft->wp->base.grid->hscrolled));
 	return (NULL);
 }
 
@@ -2839,91 +2866,22 @@ format_cb_pane_tty(struct format_tree *ft)
 static void *
 format_cb_pane_unzoomed_height(struct format_tree *ft)
 {
-	struct window_pane	*wp = ft->wp;
-	struct window		*w;
-	struct layout_cell	*lc, *root;
-	int			 status, floating, xoff, yoff;
-	u_int			 sx, sy;
+	struct layout_geometry	g;
 
-	if (wp == NULL)
+	if (ft->wp == NULL || !layout_get_pane_geometry(ft->wp, 1, &g))
 		return (NULL);
-	w = wp->window;
-
-	lc = wp->saved_layout_cell;
-	if (lc == NULL)
-		lc = wp->layout_cell;
-	if (lc == NULL)
-		return (NULL);
-	sy = lc->g.sy;
-	floating = (lc->flags & LAYOUT_CELL_FLOATING);
-
-	root = w->saved_layout_root;
-	if (root == NULL)
-		root = w->layout_root;
-	if (lc == wp->saved_layout_cell && !floating)
-		status = window_get_pane_status(w);
-	else
-		status = window_pane_get_pane_status(wp);
-	if (window_border_type_is_separate(w)) {
-		xoff = lc->g.xoff;
-		yoff = lc->g.yoff;
-		sx = lc->g.sx;
-		layout_apply_borders(w, root, lc, &xoff, &yoff, &sx, &sy);
-	} else if (!floating &&
-	    root != NULL &&
-	    layout_add_horizontal_border(root, lc, status) &&
-	    sy > 1)
-		sy--;
-
-	return (format_printf("%u", sy));
+	return (format_printf("%u", g.sy));
 }
 
 /* Callback for pane_unzoomed_width. */
 static void *
 format_cb_pane_unzoomed_width(struct format_tree *ft)
 {
-	struct window_pane	*wp = ft->wp;
-	struct window		*w;
-	struct layout_cell	*lc, *root;
-	int			 saved, sb_w, sb_pad, xoff, yoff;
-	u_int			 sx, sy;
+	struct layout_geometry	g;
 
-	if (wp == NULL)
+	if (ft->wp == NULL || !layout_get_pane_geometry(ft->wp, 1, &g))
 		return (NULL);
-	w = wp->window;
-
-	lc = wp->saved_layout_cell;
-	saved = (lc != NULL);
-	if (lc == NULL)
-		lc = wp->layout_cell;
-	if (lc == NULL)
-		return (NULL);
-	sx = lc->g.sx;
-
-	root = w->saved_layout_root;
-	if (root == NULL)
-		root = w->layout_root;
-	xoff = lc->g.xoff;
-	yoff = lc->g.yoff;
-	sy = lc->g.sy;
-	layout_apply_borders(w, root, lc, &xoff, &yoff, &sx, &sy);
-
-	if ((saved && !SCREEN_IS_ALTERNATE(&wp->base) &&
-	    w->sb == PANE_SCROLLBARS_ALWAYS) ||
-	    (!saved && window_pane_scrollbar_reserve(wp))) {
-		sb_w = wp->scrollbar_style.width;
-		sb_pad = wp->scrollbar_style.pad;
-		if (sb_w < 1)
-			sb_w = 1;
-		if (sb_pad < 0)
-			sb_pad = 0;
-		if ((int)sx - sb_w - sb_pad < PANE_MINIMUM)
-			sx = PANE_MINIMUM;
-		else
-			sx -= sb_w + sb_pad;
-	}
-
-	return (format_printf("%u", sx));
+	return (format_printf("%u", g.sx));
 }
 
 /* Callback for pane_visible. */
@@ -3754,6 +3712,12 @@ static const struct format_table_entry format_table[] = {
 	{ "alternate_on", FORMAT_TABLE_STRING,
 	  format_cb_alternate_on
 	},
+	{ "alternate_saved_height", FORMAT_TABLE_STRING,
+	  format_cb_alternate_saved_height
+	},
+	{ "alternate_saved_width", FORMAT_TABLE_STRING,
+	  format_cb_alternate_saved_width
+	},
 	{ "alternate_saved_x", FORMAT_TABLE_STRING,
 	  format_cb_alternate_saved_x
 	},
@@ -3912,6 +3876,9 @@ static const struct format_table_entry format_table[] = {
 	},
 	{ "history_limit", FORMAT_TABLE_STRING,
 	  format_cb_history_limit
+	},
+	{ "history_scrolled", FORMAT_TABLE_STRING,
+	  format_cb_history_scrolled
 	},
 	{ "history_size", FORMAT_TABLE_STRING,
 	  format_cb_history_size

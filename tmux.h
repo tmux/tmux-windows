@@ -1,4 +1,4 @@
-/* $OpenBSD: tmux.h,v 1.1535 2026/12/14 14:42:22 nicm Exp $ */
+/* $OpenBSD: tmux.h,v 1.1545 2026/12/21 08:23:53 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -1016,6 +1016,8 @@ struct grid_line {
 	u_int			 time;
 	struct osc133_data	 osc133_data;
 	u_short			 flags;
+	u_short			 cellalloc;
+
 #ifdef ENABLE_IMAGES
 	struct image_line	*images;
 #endif
@@ -1447,7 +1449,7 @@ struct window_pane {
 #define PANE_ACTIVITY 0x40000
 #define PANE_CLOSEONCLICK 0x80000
 #define PANE_CAPTUREALLKEYS 0x100000
-#define PANE_FLOATOVERZOOM 0x200000
+#define PANE_ALWAYSONTOP 0x200000
 #define PANE_CLOSEONCANCEL 0x400000
 #define PANE_UTMP 0x800000
 #define PANE_SYNCSEEN 0x1000000
@@ -1552,6 +1554,13 @@ TAILQ_HEAD(window_panes, window_pane);
 TAILQ_HEAD(window_panes_zindex, window_pane);
 RB_HEAD(window_pane_tree, window_pane);
 TAILQ_HEAD(redraw_damages, redraw_damage);
+
+/* Pane zindex class. Lower is in front. */
+enum zindex_class {
+	ZINDEX_MODAL,
+	ZINDEX_ALWAYSONTOP,
+	ZINDEX_NORMAL
+};
 
 /* Window structure. */
 struct window {
@@ -1700,6 +1709,13 @@ struct layout_geometry {
 	int	yoff;
 };
 
+/* Saved geometry and generation. */
+struct layout_saved {
+	struct layout_geometry	 g;
+	u_int			 generation;
+	u_int			 previous;
+};
+
 /* Layout cells queue. */
 TAILQ_HEAD(layout_cells, layout_cell);
 
@@ -1714,6 +1730,8 @@ struct layout_cell {
 
 	struct layout_geometry	 g;
 	struct layout_geometry	 fg; /* saved floating pane */
+	struct layout_saved	 saved;
+	u_int			 generation;
 
 	struct window_pane	*wp;
 	struct layout_cells	 cells;
@@ -2727,7 +2745,7 @@ struct spawn_context {
 #define SPAWN_HORIZONTAL 0x200
 #define SPAWN_SPLIT 0x400
 #define SPAWN_MODAL 0x800
-#define SPAWN_FLOATOVERZOOM 0x1000
+#define SPAWN_ALWAYSONTOP 0x1000
 };
 
 /* Paste buffer. */
@@ -3952,11 +3970,16 @@ void		 window_fire_pane_moved(struct window_pane *, struct window *,
 void		 window_update_focus(struct window *);
 void		 window_pane_update_focus(struct window_pane *);
 void		 window_redraw_active_switch(struct window *,
-		     struct window_pane *);
+		     struct window_pane *, int);
 struct window_pane *window_add_pane(struct window *, struct window_pane *,
 		     u_int, int);
 void		 window_resize(struct window *, u_int, u_int, int, int);
 void		 window_pane_send_resize(struct window_pane *, u_int, u_int);
+enum zindex_class window_pane_zindex_class(struct window_pane *);
+struct window_pane *window_pane_zindex_adjacent(struct window_pane *, int);
+void		 window_raise_pane(struct window_pane *);
+void		 window_lower_pane(struct window_pane *);
+void		 window_fix_pane_zindex(struct window *);
 int		 window_zoom(struct window_pane *);
 int		 window_unzoom(struct window *, int);
 int		 window_active_pane_is_over_zoom(struct window *);
@@ -4058,6 +4081,7 @@ int		 window_pane_get_pane_status(struct window_pane *);
 struct style_range *window_pane_status_get_range(struct window_pane *, u_int,
 		     u_int);
 int		 window_pane_is_floating(struct window_pane *);
+int		 window_pane_is_floating_and_unzoomed(struct window_pane *);
 int		 window_pane_is_floating_with_hidden(struct window_pane *);
 void		 window_redraw_floating_pane(struct window_pane *, int, int,
 		     int, int);
@@ -4100,6 +4124,8 @@ struct layout_cell *layout_fit(struct window *, int *);
 void		 layout_apply_borders(struct window *, struct layout_cell *,
 		    struct layout_cell *, int *, int *, u_int *, u_int *);
 void		 layout_fix_offsets(struct window *);
+int		 layout_get_pane_geometry(struct window_pane *, int,
+		     struct layout_geometry *);
 int		 layout_fix_panes(struct window *, struct window_pane *);
 void		 layout_resize_adjust(struct window *, struct layout_cell *,
 		     enum layout_type, int);
@@ -4119,16 +4145,13 @@ int		 layout_resize_floating_pane_to(struct window_pane *,
 		     enum layout_type, u_int, char **);
 void		 layout_assign_pane(struct layout_cell *, struct window_pane *,
 		     int);
-int		 layout_split_check_space(struct window_pane *,
-		     struct layout_cell *, enum layout_type);
 void		 layout_split_sizes(struct window *, struct layout_cell *, int,
 		     int, enum layout_type, u_int *, u_int *, u_int *);
 struct layout_cell *layout_replace_with_node(struct window *,
 		     struct layout_cell *, enum layout_type);
-struct layout_cell *layout_split_pane(struct window_pane *, enum layout_type,
-		     int, int);
 struct layout_cell *layout_floating_pane(struct window *, struct window_pane *,
 		     struct layout_geometry *);
+void		 layout_remove_pane_cell(struct window_pane *);
 void		 layout_close_pane(struct window_pane *);
 int		 layout_spread_cell(struct window *, struct layout_cell *);
 void		 layout_spread_out(struct window_pane *);
@@ -4143,13 +4166,16 @@ int		 layout_floating_args_parse(struct cmdq_item *, struct args *,
 int		 layout_split_floating_cell(struct layout_cell *,
 		     struct window *, struct layout_geometry *, enum pane_lines,
 		     int, char **);
-int		 layout_remove_tile(struct window *, struct layout_cell *);
-int		 layout_insert_tile(struct window *, struct layout_cell *);
+void		 layout_remove_tiled_cell(struct window *,
+		     struct layout_cell *);
+void		 layout_insert_tiled_cell(struct window *,
+		     struct layout_cell *);
 
 /* layout-custom.c */
 #define LAYOUT_CUSTOM_OLD_FORMAT 0x1
 char		*layout_dump(struct window *, struct layout_cell *, int);
-int		 layout_parse(struct window *, const char *, char **);
+struct layout_parse_ctx *layout_parse(struct window *, const char *, char **);
+void		 layout_apply(struct window *, struct layout_parse_ctx *);
 
 /* layout-set.c */
 int		 layout_set_lookup(const char *);
@@ -4334,7 +4360,6 @@ struct session_group *session_group_contains(struct session *);
 struct session_group *session_group_find(const char *);
 struct session_group *session_group_new(const char *);
 void		 session_group_add(struct session_group *, struct session *);
-void		 session_group_synchronize_to(struct session *);
 void		 session_group_synchronize_from(struct session *);
 u_int		 session_group_count(struct session_group *);
 u_int		 session_group_attached_count(struct session_group *);

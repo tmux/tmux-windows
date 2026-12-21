@@ -1,4 +1,4 @@
-/* $OpenBSD: screen-write.c,v 1.331 2026/12/11 15:21:45 nicm Exp $ */
+/* $OpenBSD: screen-write.c,v 1.333 2026/12/21 08:53:56 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -1463,7 +1463,7 @@ screen_write_flush_pending(struct window_pane *wp)
 
 	if (wp->screen != &wp->base)
 		screen_write_clear_pending(wp);
- 	else if (s->write_start != s->write_end || s->scroll_lines != 0) {
+	else if (s->write_start != s->write_end || s->scroll_lines != 0) {
 		screen_write_start_pane(&ctx, wp, s);
 		ctx.flags |= SCREEN_WRITE_PENDING;
 		screen_write_stop(&ctx);
@@ -1868,6 +1868,7 @@ screen_write_clearendofline(struct screen_write_ctx *ctx, u_int bg)
 	if (s->cx > sx - 1)
 		return;
 	if (s->cx >= gl->cellsize && COLOUR_DEFAULT(bg)) {
+                gl->flags &= ~GRID_LINE_WRAPPED;
 #ifdef ENABLE_IMAGES
 		if (!image_grid_area_has_images(s->grid, s->cx,
 		    s->grid->hsize + s->cy, sx - s->cx, 1))
