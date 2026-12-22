@@ -110,7 +110,8 @@ Windows Server 2022 and 2025 (x64) and Windows 11 (Arm64).
   It maintains its own screen and handles operations such as reflowing text
   when a pane is resized.
 
-Report problems with the Windows build in this repository's
+Maintained by [Aditya Merchant](https://github.com/adios-404). Report problems
+with the Windows build in this repository's
 [issue tracker](https://github.com/tmux/tmux-windows/issues).
 
 ## Building
