@@ -1878,6 +1878,17 @@ win32_proc_init(void)
 	 * waiting, and the lock is needed first.
 	 */
 	SetHandleInformation(map, HANDLE_FLAG_INHERIT, 0);
+
+	/*
+	 * Why: a process started with CREATE_NEW_PROCESS_GROUP (as this one
+	 * is, and whatever started tmux may have been) ignores Ctrl+C, and
+	 * every process it starts inherits that. cmd.exe and PowerShell do
+	 * not undo it, so Ctrl+C in a pane would not stop the program running
+	 * there. The server has no console to get a Ctrl+C from; this is only
+	 * so that panes and jobs start as they would in a new terminal.
+	 */
+	SetConsoleCtrlHandler(NULL, FALSE);
+
 	win32_server_fd = win32_pass_take(map, strtoul(pid, NULL, 10));
 	if (win32_server_fd == NULL) {
 		win32_log("server: nothing taken from client %s: error %lu",
