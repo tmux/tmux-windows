@@ -3,9 +3,9 @@ name: release
 # Publish tmux.exe for x64 and Arm64, each zipped with the licences of
 # everything in it. Run by hand with a version (such as 3.9-1) for a release,
 # or without one, and every week, for a preview build of main. A preview is
-# made only if main has changed since the last one, and the newest eight are
-# kept, so that a link to one (a package manager's, for example) works for
-# about two months. Every build is the one tested by windows.yml in the same
+# made only if main has changed since the last one. Previews are never
+# deleted, so that a link to one (a package manager's, for example) keeps
+# working. Every build is the one tested by windows.yml in the same
 # run, and its log shows what it was built from. Each zip and each tmux.exe
 # gets a build provenance attestation, which gh attestation verify checks.
 
@@ -110,10 +110,3 @@ jobs:
           # shellcheck disable=SC2086
           gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$SHA" \
               --title "$NAME" --notes-file notes.md $PRE ./*.zip
-          if [ -z "$VERSION" ]; then
-            gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName \
-                -q '.[] | select(.tagName | startswith("preview-")) | .tagName' | tail -n +9 |
-            while read -r old; do
-              gh release delete "$old" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
-            done
-          fi

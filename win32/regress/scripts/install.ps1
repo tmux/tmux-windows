@@ -165,6 +165,13 @@ if ($env:TMUX_INSTALL_TEST_NET) {
     $mark = Get-Item (Join-Path $net "tmux.exe") -Stream Zone.Identifier -ErrorAction SilentlyContinue
     Check "it is not marked as from the internet" ((Test-Path (Join-Path $net "tmux.exe")) -and -not $mark)
     I "-Version no-such-release -Dir `"$(Join-Path $work 'never2')`" -NoPath" -code 1
+    # Without -Preview: the latest release, or while there is none the
+    # newest preview.
+    $net = Join-Path $work "net-default"
+    I "-Dir `"$net`" -NoPath"
+    $v = $null
+    if (Test-Path (Join-Path $net "tmux.exe")) { $v = & (Join-Path $net "tmux.exe") -V }
+    Check "without -Preview a tmux that runs is installed too: $v" ($v -like 'tmux *')
     # As "irm | iex" runs it, with the options in the environment.
     $env:TMUX_INSTALL_DIR = Join-Path $work "net-piped"
     $env:TMUX_INSTALL_NO_PATH = '1'

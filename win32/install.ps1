@@ -166,43 +166,51 @@ try {
                     $protocols -bor [Net.SecurityProtocolType]::Tls12
                 $agent = @{ 'User-Agent' = 'tmux-windows-install' }
                 $api = "https://api.github.com/repos/$repo/releases"
-                $url = if ($Version) { "$api/tags/$Version" } else { "$api`?per_page=30" }
                 $headers = $agent + @{ 'Accept' = 'application/vnd.github+json' }
-                $answer = $null
+                # Ask GitHub. With $none, "there is none" is an answer
+                # ($null), not an error.
                 # Why the token: GitHub answers only 60 questions an hour
                 # from one address without one, which a shared address can
                 # use up. A token GitHub does not take (an old one, or some
                 # other service's) is no reason to fail: ask again without.
-                if ($env:GITHUB_TOKEN) {
+                $ask = {
+                    param([string]$url, [bool]$none)
+                    if ($env:GITHUB_TOKEN) {
+                        try {
+                            return Invoke-RestMethod -UseBasicParsing -Uri $url `
+                                -Headers ($headers + @{ 'Authorization' = "Bearer $env:GITHUB_TOKEN" })
+                        } catch { }
+                    }
                     try {
-                        $answer = Invoke-RestMethod -UseBasicParsing -Uri $url `
-                            -Headers ($headers + @{ 'Authorization' = "Bearer $env:GITHUB_TOKEN" })
-                    } catch { }
-                }
-                if ($null -eq $answer) {
-                    try {
-                        $answer = Invoke-RestMethod -UseBasicParsing -Uri $url -Headers $headers
+                        return Invoke-RestMethod -UseBasicParsing -Uri $url -Headers $headers
                     } catch {
                         $why = $_.Exception.Message
-                        if ($Version -and $why -match '404') {
-                            throw "there is no release $Version at https://github.com/$repo/releases"
+                        if ($why -match '404') {
+                            if ($none) { return $null }
+                            if ($Version) {
+                                throw "there is no release $Version at https://github.com/$repo/releases"
+                            }
                         }
                         if ($why -match '403|429') { $why += ' (too many questions from this address? set GITHUB_TOKEN)' }
                         throw "cannot ask GitHub for the releases: $why"
                     }
                 }
                 if ($Version) {
-                    $release = $answer
+                    $release = & $ask "$api/tags/$Version" $false
                 } else {
-                    # Newest first. A release if there is one; with
-                    # -Preview, or while there is no release, whatever is
-                    # newest.
-                    $all = @($answer | ForEach-Object { $_ } | Where-Object { -not $_.draft })
+                    # A release if there is one. Why "latest" and not the
+                    # list: previews are never deleted, so any number of
+                    # them can be newer than the newest release, and the
+                    # list comes a page at a time. "latest" is never a
+                    # preview or a draft.
                     $release = $null
-                    if (-not $Preview) {
-                        $release = $all | Where-Object { -not $_.prerelease } | Select-Object -First 1
+                    if (-not $Preview) { $release = & $ask "$api/latest" $true }
+                    if (-not $release) {
+                        # With -Preview, or while there is no release,
+                        # whatever is newest. The list is newest first.
+                        $release = @(& $ask "$api`?per_page=30" $false | ForEach-Object { $_ } |
+                            Where-Object { -not $_.draft }) | Select-Object -First 1
                     }
-                    if (-not $release) { $release = $all | Select-Object -First 1 }
                     if (-not $release) { throw "no releases at https://github.com/$repo/releases" }
                 }
                 $asset = @($release.assets | Where-Object { $_.name -like "*-windows-$arch.zip" })
