@@ -39,6 +39,26 @@ function Pane { param([string]$target, [string]$text, [int]$seconds = 20)
     Write-Host "FAIL pane $target does not show: $text"; $script:failed++
     Write-Host "----- the pane"; Write-Host $script:text; Write-Host "-----"
 }
+function Has { param([string]$target, [string]$text, [int]$seconds)
+    for ($i = 0; $i -lt $seconds * 4; $i++) {
+        T "capture-pane -p -t $target" -quiet
+        if ($script:text -and $script:text.Contains($text)) { return $true }
+        Start-Sleep -Milliseconds 250
+    }
+    return $false
+}
+# Wait until the last line with text in a pane is a prompt (cmd.exe's and
+# PowerShell's both end with ">").
+function AtPrompt { param([string]$target, [int]$seconds = 10)
+    for ($i = 0; $i -lt $seconds * 4; $i++) {
+        T "capture-pane -p -t $target" -quiet
+        $last = @("$script:text" -split "`n" | ForEach-Object { $_.TrimEnd() } | Where-Object { $_ })[-1]
+        if ($last -and $last.EndsWith(">")) { Write-Host "PASS pane $target is back at its prompt"; return }
+        Start-Sleep -Milliseconds 250
+    }
+    Write-Host "FAIL pane $target is not back at its prompt"; $script:failed++
+    Write-Host "----- the pane"; Write-Host $script:text; Write-Host "-----"
+}
 # The ping.exe processes under a pane's first process, however deep.
 function Pings { param([string]$target)
     T "display-message -p -t $target `"#{pane_pid}`"" -quiet
@@ -71,7 +91,16 @@ function Stops { param([string]$target, [string]$what, [string]$after)
     $gone = Gone $pids
     Check $gone "$what`: Ctrl+C stopped ping"
     if (-not $gone) { Stop-Process -Id $pids -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1 }
-    T "send-keys -t $target `"$after`" Enter"
+    # Why: cmd.exe and PowerShell throw away what is typed while they deal
+    # with a Ctrl+C (in any terminal), so wait for the prompt as a person
+    # would, and type the line again if it was lost all the same.
+    AtPrompt $target
+    for ($try = 1; $try -le 3; $try++) {
+        T "send-keys -t $target `"$after`" Enter"
+        if ($try -eq 3 -or (Has $target "still-here-123" 5)) { break }
+        Write-Host "NOTE the shell lost the line, typing it again"
+        T "send-keys -t $target Escape"
+    }
     Pane $target "still-here-123"
 }
 
