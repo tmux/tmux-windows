@@ -1,84 +1,60 @@
-## What should I do before opening an issue?
+## How do I report a problem?
 
-Before opening an issue, please ensure that:
+Fill in [the form](https://github.com/tmux/tmux-windows/issues/new/choose).
+It asks what went wrong, which build you have, your Windows version, and your
+terminal and shell. The rest of this page is for when you can add more.
 
-- Your problem is a specific problem or question or suggestion, not a general
-  complaint.
+If you can't tell whether the problem is in the Windows build or in tmux
+itself, report it here.
 
-- `$TERM` inside tmux is screen, screen-256color, tmux or tmux-256color. Check
-  by running `echo $TERM` inside tmux.
+Issues are public. Please [report a security problem
+privately](https://github.com/tmux/tmux-windows/security/advisories/new)
+instead.
 
-- You can reproduce the problem with the latest tmux release, or a build from
-  Git master.
+## Which build do I have?
 
-- Your question or issue is not covered [in the
-  manual](https://man.openbsd.org/tmux.1) (run `man tmux`).
+The installer shows the name when it finishes, for example
+`preview-20261224-151e093d (x64)`. The ZIP files on
+[Releases](https://github.com/tmux/tmux-windows/releases) have it in their
+names too.
 
-- Your problem is not mentioned in [the CHANGES
-  file](https://raw.githubusercontent.com/tmux/tmux/master/CHANGES).
+If you have neither, open the file `VERSIONS` and copy its first line. It is
+in the ZIP file, and the installer puts it beside `tmux.exe` in
+`%LOCALAPPDATA%\Programs\tmux`.
 
-- Nobody else has opened the same issue recently.
+`tmux -V` is not enough, because it prints the same for different previews.
 
-## What should I include in an issue?
+The problem may be fixed already. To find out, [update
+tmux](README.md#quick-install), run `tmux kill-server`, which ends all your
+sessions, and try again.
 
-Please include the output of:
+## How do I test without my .tmux.conf?
 
-~~~bash
-uname -sp && tmux -V && echo $TERM
-~~~
+Open a new terminal window and start a separate tmux server that loads no
+configuration file. `/dev/null` works on Windows too.
 
-Also include:
+    tmux -L test kill-server
+    tmux -L test -f /dev/null new
 
-- Your platform (Linux, macOS, or whatever).
-
-- A brief description of the problem with steps to reproduce.
-
-- A minimal tmux config, if you can't reproduce without a config.
-
-- Your terminal, and `$TERM` inside and outside of tmux.
-
-- Logs from tmux (see below). Please attach logs to the issue directly rather
-  than using a download site or pastebin. Put in a zip file if necessary.
-
-- At most one or two screenshots, if helpful.
-
-## How do I test without a .tmux.conf?
-
-Run a separate tmux server with `-f/dev/null` to skip loading `.tmux.conf`:
-
-~~~bash
-tmux -Ltest kill-server
-tmux -Ltest -f/dev/null new
-~~~
+The first command ends an earlier test server. If there is none, it says so
+and you can go on. Your other sessions are not affected.
 
 ## How do I get logs from tmux?
 
-Add `-vv` to tmux to create three log files in the current directory. If you can
-reproduce without a configuration file:
+Add `-vv` when you start the test server. tmux then writes log files to the
+current folder.
 
-~~~bash
-tmux -Ltest kill-server
-tmux -vv -Ltest -f/dev/null new
-~~~
+    tmux -L test kill-server
+    tmux -L test -vv -f /dev/null new
 
-Or if you need your configuration:
+Leave out `-f /dev/null` if the problem only happens with your configuration.
 
-~~~bash
-tmux kill-server
-tmux -vv new
-~~~
+Make the problem happen, then run `tmux -L test kill-server` again and attach
+these files to your issue. They grow quickly, so put them in a ZIP file.
 
-The log files are:
+- `tmux-client-*.log`
+- `tmux-server-*.log`
+- `tmux-out-*.log`
 
-- `tmux-server*.log`: server log file.
-
-- `tmux-client*.log`: client log file.
-
-- `tmux-out*.log`: output log file.
-
-Please attach the log files to your issue.
-
-## What does it mean if an issue is closed?
-
-All it means is that work on the issue is not planned for the near future. See
-the issue's comments to find out if contributions would be welcome.
+The logs contain what is typed and shown in the test session, and issues are
+public. Keep passwords and anything private out of it.

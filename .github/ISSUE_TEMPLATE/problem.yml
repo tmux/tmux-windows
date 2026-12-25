@@ -1,0 +1,43 @@
+name: Report a problem
+description: Something in tmux for Windows does not work as it should
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Please [report a security problem privately](https://github.com/tmux/tmux-windows/security/advisories/new) instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What went wrong?
+      description: What you did, what happened, and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Which build?
+      description: The installer shows its name when it finishes, and the ZIP file is named after it. [Not sure?](https://github.com/tmux/tmux-windows/blob/main/.github/CONTRIBUTING.md#which-build-do-i-have)
+      placeholder: preview-20261224-151e093d (x64)
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Windows+R and run `winver` to see it.
+      placeholder: Windows 11, version 24H2, build 26100
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal and shell
+      description: The program tmux is shown in, and what runs in the pane.
+      placeholder: Windows Terminal, PowerShell 7
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: A screenshot, the lines of your `.tmux.conf` that matter, or [logs](https://github.com/tmux/tmux-windows/blob/main/.github/CONTRIBUTING.md#how-do-i-get-logs-from-tmux). You can drag files into this box.

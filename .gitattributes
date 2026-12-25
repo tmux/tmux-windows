@@ -1,3 +1,5 @@
-# This repository keeps its own README when tmux's master is merged in
-# (sync.yml sets up the "ours" merge driver).
+# This repository keeps its own README, CONTRIBUTING and issue template when
+# tmux's master is merged in (sync.yml sets up the "ours" merge driver).
 /.github/README.md merge=ours
+/.github/CONTRIBUTING.md merge=ours
+/.github/ISSUE_TEMPLATE/use-this-issue-template.md merge=ours
