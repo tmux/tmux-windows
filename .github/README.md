@@ -160,9 +160,9 @@ PowerShell. Downloads made by the install script do not carry this mark.
 
 ## Tests
 
-The following command runs the compatibility layer tests and five end-to-end
-test scripts for `tmux.exe`. GitHub Actions runs these tests for every change
-through `windows.yml`.
+The following command runs the compatibility layer tests and the end-to-end
+test scripts in [`win32/regress/scripts`](../win32/regress/scripts). GitHub
+Actions runs these tests for every change through `windows.yml`.
 
     powershell -ExecutionPolicy Bypass -File win32\regress\run.ps1 build-x86_64
 
