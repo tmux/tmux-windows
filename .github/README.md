@@ -24,6 +24,17 @@ Run this command in PowerShell.
 This installs the latest regular release, or the latest preview if no
 regular release is available. Run the same command again to update.
 
+### Install with Scoop
+
+If you use [Scoop](https://scoop.sh), you can install a preview build from its
+`versions` bucket. Adding a bucket requires Git.
+
+    scoop bucket add versions
+    scoop install versions/tmux-preview
+
+To update, run `scoop update tmux-preview`. Scoop will not update or uninstall
+tmux while its server is running, so run `tmux kill-server` first.
+
 ### Two-step install
 
 Download the installer first if you want to read the script or pass options
