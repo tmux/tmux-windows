@@ -140,6 +140,12 @@ check_ok new-window -S -t W: -n w3
 check_windows W '0:wB 1:w0 2:w1 3:wA 4:w2 5:w3 9:w9k'
 check_fmt 'W:' '#{window_index}:#{window_name}' '5:w3'
 
+# -S expands the window name only once.
+check_ok new-window -S -d -t W: -n '##S'
+check_ok new-window -S -t W: -n '##S'
+check_fmt 'W:' '#{window_index}:#{window_name}' '6:#S'
+check_ok kill-window -t W:6
+
 # -S with a target-window that already exists selects it directly, ignoring
 # -n (with -d it does not switch).
 check_ok select-window -t W:0
@@ -174,6 +180,19 @@ check_ok kill-window -t W:6
 check_ok kill-window -t W:wB
 check_ok kill-window -t W:wA
 check_ok kill-window -t W:w9k
+check_ok move-window -r -t W:
+check_windows W '0:w0 1:w1 2:w2 3:w3'
+
+# -S with -a or -b inserts next to the current window if there is no existing
+# window with the name.
+check_ok select-window -t W:1
+check_ok new-window -S -d -a -t W: -n wSa
+check_windows W '0:w0 1:w1 2:wSa 3:w2 4:w3'
+check_ok kill-window -t W:wSa
+check_ok move-window -r -t W:
+check_ok new-window -S -d -b -t W: -n wSb
+check_windows W '0:w0 1:wSb 2:w1 3:w2 4:w3'
+check_ok kill-window -t W:wSb
 check_ok move-window -r -t W:
 check_windows W '0:w0 1:w1 2:w2 3:w3'
 
