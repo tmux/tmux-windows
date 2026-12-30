@@ -1,8 +1,9 @@
 name: release
 
 # Publish tmux.exe for x64 and Arm64, each zipped with the licences of
-# everything in it. Run by hand with a version (such as 3.9-1) for a release,
-# or without one, and every week, for a preview build of main. A preview is
+# everything in it. Run by hand on a release branch (such as release_3.9) with
+# a version (such as 3.9-1) for a release, which is built from that branch, or
+# without one, and every week, for a preview build of main. A preview is
 # made only if main has changed since the last one. Previews are never
 # deleted, so that a link to one (a package manager's, for example) keeps
 # working. Every build is the one tested by windows.yml in the same
@@ -34,7 +35,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: main
+          # Why not main for a release: it follows tmux's master, which is
+          # ahead of the release as soon as tmux makes a branch for it.
+          ref: ${{ inputs.version && github.sha || 'main' }}
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
