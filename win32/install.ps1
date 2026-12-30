@@ -10,7 +10,7 @@
 #
 # It downloads the release zip for this machine (x64 or Arm64) from
 # https://github.com/tmux/tmux-windows/releases, checks it against the SHA-256
-# GitHub has for it, copies tmux.exe and the licences to
+# GitHub has for it, copies tmux.exe, tmux-keep.exe and the licences to
 # %LOCALAPPDATA%\Programs\tmux and adds that folder to your PATH. Run it again
 # to update.
 #
@@ -110,9 +110,9 @@ try {
                     }
                 }
             }
-            # Only beside a tmux.exe are these two tmux's.
+            # Only beside a tmux.exe are these tmux's.
             if ($ours) {
-                foreach ($f in 'VERSIONS', 'licences') {
+                foreach ($f in 'VERSIONS', 'licences', 'tmux-keep.exe') {
                     $p = Join-Path $Dir $f
                     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
                 }
@@ -128,6 +128,10 @@ try {
                 Write-Host "Removed $Dir from your PATH."
             }
             Write-Host "tmux is removed from $Dir. Your configuration files are untouched."
+            # Its service is for every user, and takes an administrator.
+            if (Get-Service tmux-keep -ErrorAction SilentlyContinue) {
+                Write-Host "The tmux-keep service is still installed. To remove it, run: & `"$env:ProgramFiles\tmux-keep\tmux-keep.exe`" remove"
+            }
             return
         }
 
@@ -301,7 +305,7 @@ try {
                 }
             }
             Rename-Item -LiteralPath "$dest.new" -NewName 'tmux.exe'
-            foreach ($f in 'VERSIONS', 'licences') {
+            foreach ($f in 'VERSIONS', 'licences', 'tmux-keep.exe') {
                 $p = Join-Path $exe[0].DirectoryName $f
                 if (Test-Path -LiteralPath $p) {
                     $q = Join-Path $Dir $f
@@ -317,6 +321,14 @@ try {
         Write-Host "$v, $what, is installed in $Dir."
         if ($running) {
             Write-Host "A tmux server is still running the previous build: run 'tmux kill-server' to change over."
+        }
+        # Its service runs a copy of its own (see win32\keep\README.md).
+        $kept = "$env:ProgramFiles\tmux-keep\tmux-keep.exe"
+        $new = Join-Path $Dir 'tmux-keep.exe'
+        if ((Test-Path -LiteralPath $kept) -and (Test-Path -LiteralPath $new) -and
+            [BitConverter]::ToString([IO.File]::ReadAllBytes($kept)) -ne
+            [BitConverter]::ToString([IO.File]::ReadAllBytes($new))) {
+            Write-Host "The tmux-keep service is of another build: run 'tmux-keep install' to update it."
         }
         if ($NoPath) { return }
         # From here on tmux is installed, whatever happens to PATH.

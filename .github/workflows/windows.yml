@@ -55,6 +55,7 @@ jobs:
           name: tmux-windows-${{ matrix.arch }}
           path: |
             out/tmux.exe
+            out/tmux-keep.exe
             out/*-test.exe
             out/licences/
             out/VERSIONS
@@ -84,6 +85,8 @@ jobs:
           path: out
       - name: Test
         shell: pwsh
+        env:
+          TMUX_KEEP_TEST: "1"
         run: |
           cmd /c ver
           ./win32/regress/run.ps1 out

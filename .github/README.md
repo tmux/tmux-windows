@@ -4,6 +4,8 @@
 Windows build runs as a single executable, `tmux.exe`, without Cygwin, MSYS2
 or WSL. Panes can run `cmd.exe`, PowerShell, Git Bash or any other console
 program. Sessions keep running when you detach or your SSH connection drops.
+They can also stay when you [sign out of
+Windows](#keep-sessions-when-you-sign-out).
 
 The Windows build follows tmux's `master` branch. A compatibility layer in
 [`win32/compat`](../win32/compat) provides the POSIX calls tmux needs, and
@@ -99,6 +101,33 @@ Windows Server 2022 and 2025 (x64) and Windows 11 (Arm64).
 - Each user's tmux server listens on a socket in `%TEMP%`. Only that Windows
   user can connect to it.
 
+## Keep sessions when you sign out
+
+Windows ends every program you started on the desktop when you sign out, tmux
+included. Locking the screen or switching users does not end it, and neither
+does signing out if you started tmux over SSH.
+
+To keep a tmux you start on the desktop, turn on `tmux-keep` once. It is off
+until you do, and Windows asks for an administrator.
+
+    tmux-keep install
+
+From then on, start tmux with `tmux-keep` and use it as usual.
+
+    tmux-keep start
+    tmux attach
+
+After signing out and in again, `tmux attach` finds your sessions with their
+programs still running. A restart still ends them.
+
+`tmux-keep install` adds a small Windows service, which starts tmux outside
+your desktop session with the rights your desktop has. Because of that,
+programs with a window and administrator prompts do not work in these
+sessions. Your sign-in stays open while such a tmux runs, also on a shared
+computer. [`win32/keep/README.md`](../win32/keep/README.md) explains the
+differences, what an administrator should know before turning it on for a
+shared computer, and how to remove it.
+
 ## Compared with other ways to run tmux on Windows
 
 - **WSL** runs the Linux version of tmux inside a Linux distribution. New
@@ -156,8 +185,8 @@ recorded in `windows.yml` or `win32/build.sh`. The `VERSIONS` file in each
 ZIP file lists the tmux commit, compiler version and SHA-256 checksum of each
 library. The workflow tests the same binaries on Windows before publishing them.
 
-GitHub also provides a signed attestation for each ZIP file and
-`tmux.exe`. To verify a download, use the [GitHub CLI](https://cli.github.com).
+GitHub also provides a signed attestation for each ZIP file, `tmux.exe` and
+`tmux-keep.exe`. To verify a download, use the [GitHub CLI](https://cli.github.com).
 
     gh attestation verify tmux.exe -R tmux/tmux-windows
 
@@ -187,8 +216,9 @@ The `main` branch combines tmux's `master` branch with the Windows
 compatibility layer. Each week, `sync.yml` merges changes from `master`,
 builds the result and runs the tests before updating `main`. If the merge
 conflicts or a check fails, the workflow opens an issue. The `release.yml`
-workflow publishes weekly preview builds of `main`, and Windows releases
-follow upstream tmux releases.
+workflow publishes weekly preview builds of `main`. Windows releases
+follow upstream tmux releases and are built from a branch for each, such as
+`release_3.9`.
 
 ## Security
 

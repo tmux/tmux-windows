@@ -17,6 +17,7 @@
 #
 #	tmux.exe		stripped, ready to copy anywhere
 #	tmux-debug.exe		the same with its symbols
+#	tmux-keep.exe		see win32/keep
 #	*-test.exe		the tests of the Windows layer (win32/regress)
 #	licences/		the licence of tmux and of each library in it
 #	VERSIONS		what it was built from
@@ -131,6 +132,14 @@ fi
 make -j"${JOBS:-2}" >make.log 2>&1 || { tail -30 make.log; exit 1; }
 cp tmux.exe "$out/tmux-debug.exe"
 "$host-strip" -o "$out/tmux.exe" tmux.exe
+
+# The program that keeps servers after sign-out. It uses nothing of tmux.
+# dependent-load-flag: its DLLs come from System32 only, because "install" runs
+# it as an administrator from a folder that the user can write to.
+"$host-clang" -municode -O2 -Wall -W -static -s "-ffile-prefix-map=$src/=" \
+    -o "$out/tmux-keep.exe" "$src/win32/keep/tmux-keep.c" \
+    -Wl,--dependent-load-flag=0x800 \
+    -ladvapi32 -luserenv -lshell32 -lole32 -luuid
 
 # The tests of the layer, built with the same flags against the same objects.
 mkvar() { printf '$(info %s)\npv:;@:\n' "$1" | make -s -f Makefile -f - pv; }

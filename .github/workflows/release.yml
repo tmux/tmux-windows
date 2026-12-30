@@ -95,7 +95,7 @@ jobs:
           for a in x86_64:x64 aarch64:arm64; do
             d=tmux-windows-${a%%:*}
             mkdir -p "zip/$name-windows-${a##*:}"
-            cp -r "$d/tmux.exe" "$d/licences" "$d/VERSIONS" "zip/$name-windows-${a##*:}/"
+            cp -r "$d/tmux.exe" "$d/tmux-keep.exe" "$d/licences" "$d/VERSIONS" "zip/$name-windows-${a##*:}/"
             (cd zip && zip -q -r "../$name-windows-${a##*:}.zip" "$name-windows-${a##*:}")
           done
           printf 'NAME=%s\nTAG=%s\nPRE=%s\n' "$name" "$tag" "$pre" >>"$GITHUB_ENV"
@@ -104,6 +104,7 @@ jobs:
           subject-path: |
             *.zip
             zip/*/tmux.exe
+            zip/*/tmux-keep.exe
       - name: Publish
         run: |
           printf 'tmux for Windows, built from %s.\n\nUnzip and run tmux.exe (Windows 10 version 1903 or later). x64 and Arm64. The build log is %s.\n\nTo check where a zip or tmux.exe was built: gh attestation verify FILE -R %s\n' \

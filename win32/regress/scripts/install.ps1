@@ -51,6 +51,7 @@ function UserPath {
 $name = "tmux-test-windows-any"
 New-Item -ItemType Directory -Force (Join-Path $work "$name\licences") | Out-Null
 Copy-Item $tmux (Join-Path $work "$name\tmux.exe")
+Set-Content (Join-Path $work "$name\tmux-keep.exe") "not a program"
 Set-Content (Join-Path $work "$name\VERSIONS") "tmux commit test"
 Set-Content (Join-Path $work "$name\licences\tmux.txt") "a licence"
 $zip = Join-Path $work "$name.zip"
@@ -68,6 +69,7 @@ I "-Zip `"$zip`" -Dir `"$dir`" -NoPath"
 Check "tmux.exe is there" (Test-Path (Join-Path $dir "tmux.exe"))
 Check "the licences are there" (Test-Path (Join-Path $dir "licences\tmux.txt"))
 Check "VERSIONS is there" (Test-Path (Join-Path $dir "VERSIONS"))
+Check "tmux-keep.exe is there" (Test-Path (Join-Path $dir "tmux-keep.exe"))
 Check "it says what it installed" ($script:text -match 'tmux \S+, .* is installed in ')
 Check "PATH untouched" ((UserPath) -ceq $before)
 $v = & (Join-Path $dir "tmux.exe") -V
@@ -136,6 +138,7 @@ try {
     I "-Uninstall -Dir `"$dir`""
     Check "uninstall keeps a file it did not install" (Test-Path (Join-Path $dir "mine.txt"))
     Check "and removes tmux.exe" (-not (Test-Path (Join-Path $dir "tmux.exe")))
+    Check "and tmux-keep.exe" (-not (Test-Path (Join-Path $dir "tmux-keep.exe")))
     Check "and the licences" (-not (Test-Path (Join-Path $dir "licences")))
     Check "the folder that stays is still on PATH" ((UserPath) -ceq "$start;$dir")
     # Without a tmux.exe beside them, licences and VERSIONS are not tmux's.
