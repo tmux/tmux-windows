@@ -4,7 +4,7 @@
 Windows build runs as a single executable, `tmux.exe`, without Cygwin, MSYS2
 or WSL. Panes can run `cmd.exe`, PowerShell, Git Bash or any other console
 program. Sessions keep running when you detach or your SSH connection drops.
-They can also stay when you [sign out of
+A new option in the preview builds also keeps them when you [sign out of
 Windows](#keep-sessions-when-you-sign-out).
 
 The Windows build follows tmux's `master` branch. A compatibility layer in
@@ -107,8 +107,15 @@ Windows ends every program you started on the desktop when you sign out, tmux
 included. Locking the screen or switching users does not end it, and neither
 does signing out if you started tmux over SSH.
 
-To keep a tmux you start on the desktop, turn on `tmux-keep` once. It is off
-until you do, and Windows asks for an administrator.
+**New, for trying out:** `tmux-keep` keeps a tmux you start on the desktop. So
+far it is only in preview builds newer than 28 December 2026, not in a regular
+release. Please [report](https://github.com/tmux/tmux-windows/issues) what
+breaks. To install the newest preview, run this command in PowerShell.
+
+    $env:TMUX_INSTALL_PREVIEW = 1; irm https://raw.githubusercontent.com/tmux/tmux-windows/main/win32/install.ps1 | iex
+
+Then turn on `tmux-keep` once. It is off until you do, and Windows asks for an
+administrator.
 
     tmux-keep install
 

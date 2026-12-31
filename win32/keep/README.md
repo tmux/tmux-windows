@@ -4,6 +4,9 @@ Windows ends every program of your desktop session when you sign out.
 `tmux-keep` starts a tmux server outside that session, so it is still there
 when you sign in again. It is optional and off until somebody installs it.
 
+It is new and for trying out: so far only the preview builds have it. Please
+[report](https://github.com/tmux/tmux-windows/issues) what breaks.
+
 ## Use
 
     tmux-keep install
