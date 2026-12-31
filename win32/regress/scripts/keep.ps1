@@ -3,8 +3,11 @@
 # Installing its service changes the machine, so most of this runs only with
 # TMUX_KEEP_TEST=1, as an administrator, on a machine somebody is signed in at,
 # and it leaves the machine without the service. With TMUX_KEEP_TEST=signout it
-# also signs that user out, and checks what is left: only for a machine that is
-# there for tests.
+# also signs that user out, and checks what is left. With TMUX_KEEP_TEST=user it
+# does all that as a new ordinary user, who signs in to this same machine over
+# Remote Desktop, and again after signing out. That takes a Windows Server,
+# where two can be signed in, and leaves its Remote Desktop settings changed.
+# Both only for a machine that is there for tests.
 $tmux = if ($env:TMUX_EXE) { $env:TMUX_EXE } else { (Resolve-Path (Join-Path $PSScriptRoot "..\tmux\tmux.exe")).Path }
 $keep = Join-Path (Split-Path $tmux) "tmux-keep.exe"
 $script:failed = 0
@@ -99,6 +102,53 @@ function Desktop { param([string]$name, [string]$script, [int]$seconds = 90, [st
     $script:failed += @($text | Where-Object { $_ -match "^FAIL" }).Count
 }
 
+# The number of the desktop session of $user, if there is one.
+function Session {
+    (Get-Process explorer -IncludeUserName -ErrorAction SilentlyContinue |
+        Where-Object UserName -eq $user | Select-Object -First 1).SessionId
+}
+
+# Sign the new user in, from the desktop of whoever is signed in already.
+function SignIn { param([string]$name)
+    $new = $script:user
+    $script:user = $first
+    Desktop $name @"
+reg add "HKCU\Software\Microsoft\Terminal Server Client" /v AuthenticationLevelOverride /t REG_DWORD /d 0 /f | Out-Null
+cmdkey /generic:TERMSRV/127.0.0.2 /user:$new /pass:$password | Out-Null
+Start-Process mstsc.exe "/v:127.0.0.2 /w:1024 /h:768"
+"@
+    $script:user = $new
+    for ($i = 0; $i -lt 240 -and $null -eq (Session); $i++) { Start-Sleep -Milliseconds 500 }
+    $ok = $null -ne (Session)
+    Check $ok "the new user is signed in"
+    query user 2>&1 | Out-String | Write-Host
+    if (-not $ok) {
+        Get-Process mstsc -ErrorAction SilentlyContinue | Select-Object Id, SessionId, MainWindowTitle | Out-String | Write-Host
+        Get-WinEvent "Microsoft-Windows-TerminalServices-RemoteConnectionManager/Operational" -MaxEvents 5 -ErrorAction SilentlyContinue |
+            Format-List TimeCreated, Message | Out-String | Write-Host
+        # Nothing more is done as this user.
+        $script:user = $null
+    }
+    Start-Sleep 5
+}
+
+if ($dir -and $user -and $env:TMUX_KEEP_TEST -eq "user") {
+    net user tmux-keep-test 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) { Check $false "there is a user tmux-keep-test already"; $user = $null }
+}
+if ($dir -and $user -and $env:TMUX_KEEP_TEST -eq "user") {
+    Write-Host "processor: $((Get-CimInstance Win32_Processor | Select-Object -First 1).Name)"
+    $first = $user
+    $password = "Aa1!" + [Guid]::NewGuid().ToString("N").Substring(0, 10)
+    net user tmux-keep-test $password /add | Out-Null
+    net localgroup "Remote Desktop Users" tmux-keep-test /add | Out-Null
+    reg add "HKLM\SYSTEM\CurrentControlSet\Control\Terminal Server" /v fDenyTSConnections /t REG_DWORD /d 0 /f | Out-Null
+    # No %TEMP% that goes at sign-out, and no questions at the first sign-in.
+    reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services" /v PerSessionTempDir /t REG_DWORD /d 0 /f | Out-Null
+    reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\OOBE" /v DisablePrivacyExperience /t REG_DWORD /d 1 /f | Out-Null
+    $user = "$env:COMPUTERNAME\tmux-keep-test"
+    SignIn "signin"
+}
 if ($dir -and $user) {
     # Without User Account Control, or as the built-in Administrator, even the
     # desktop has an administrator's rights, and tmux-keep has nothing to offer.
@@ -106,6 +156,7 @@ if ($dir -and $user) {
     $plain = $script:said -contains "elevated False"
     if (-not $plain) { Write-Host "NOTE the desktop here has an administrator's rights: no server is started" }
 }
+if ($env:TMUX_KEEP_TEST -eq "user") { Check ([bool]$plain) "there is a desktop to start a server from" }
 if ($plain) {
     # A file that the user may not read or run.
     New-Item -ItemType Directory "$dir\locked" | Out-Null
@@ -272,16 +323,23 @@ Say $t
 Check ($t -match 'closed') 'the pipe is closed to a program with a low label'
 & .\tmux.exe -L keeptest kill-server
 '@
+    # The new user has no administrator's token, but whoever was signed in
+    # first may have one.
+    $new = $user
+    if ($first) { $user = $first }
     Desktop "elevated" ($ask + "`n" + @'
 if (-not (whoami /groups | Select-String 'S-1-16-12288')) { Say 'NOTE this user is no administrator' } else {
     Start-Service tmux-keep
     Check ((Ask (Message $exe, $line, $cwd, $env0)) -eq '2 0') "the service refuses an administrator's token"
 }
 '@) 60 "Highest"
+    $user = $new
 
-    if ($env:TMUX_KEEP_TEST -eq "signout") {
+    if ($env:TMUX_KEEP_TEST -in "signout", "user") {
         Desktop "before" @'
 & .\tmux.exe -L keepplain -f NUL new-session -d
+& .\tmux.exe -L keepplain list-sessions | Out-Null
+Check ($LASTEXITCODE -eq 0) 'an ordinary server'
 $t = & .\tmux-keep.exe start -L keeptest -f NUL 2>&1 | Out-String
 Check ($LASTEXITCODE -eq 0) 'a server that stays'
 & .\tmux.exe -L keeptest send-keys "ping -t 127.0.0.1" Enter
@@ -289,17 +347,55 @@ Set-Content "$dir\work\reg.ps1" 'while (1) { $o = "$PSScriptRoot\reg.txt"; try {
 & .\tmux.exe -L keeptest new-window -d "powershell -NoProfile -ExecutionPolicy Bypass -File $dir\work\reg.ps1"
 for ($i = 0; $i -lt 100 -and -not (Test-Path "$dir\work\reg.txt"); $i++) { Start-Sleep -Milliseconds 200 }
 Check ((Get-Content "$dir\work\reg.txt") -eq 'ok') 'a program in it can write to the user registry'
+& .\tmux.exe -L keeptest new-window -n shell
+& .\tmux.exe -L keeptest send-keys -t shell "set TMUX_KEEP_LEFT=behind" Enter
+& .\tmux.exe -L keeptest list-panes -t shell -F '#{pane_pid}' | Set-Content "$dir\work\shell.txt"
 '@
-        $session = (Get-Process explorer | Select-Object -First 1).SessionId
+        $session = Session
         $mine = Get-CimInstance Win32_Process -Filter "Name='tmux.exe' OR Name='PING.EXE'" | Where-Object SessionId -eq 0
-        logoff $session
-        for ($i = 0; $i -lt 100 -and (Get-Process -EA SilentlyContinue | Where-Object SessionId -eq $session | Where-Object Name -eq explorer); $i++) { Start-Sleep -Milliseconds 500 }
+        # Without a number it would sign out whoever runs this.
+        if ($null -ne $session) { logoff $session }
+        for ($i = 0; $i -lt 100 -and (Get-Process -EA SilentlyContinue | Where-Object SessionId -eq $session); $i++) { Start-Sleep -Milliseconds 500 }
         Start-Sleep 5
+        Check ($null -ne $session -and -not (Get-Process -ErrorAction SilentlyContinue | Where-Object SessionId -eq $session)) "signed out: the desktop session is gone"
         Check (-not (Get-CimInstance Win32_Process -Filter "Name='tmux.exe'" | Where-Object CommandLine -match "keepplain")) "signed out: the ordinary server has ended"
         $gone = @($mine | Where-Object { -not (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue) })
         Check ($mine -and -not $gone) "signed out: the server that stays and the program in it are running"
         Remove-Item "$dir\work\reg.txt" -ErrorAction SilentlyContinue; Start-Sleep 4
         Check ((Get-Content "$dir\work\reg.txt" -ErrorAction SilentlyContinue) -eq "ok") "signed out: a program in it still has the user's registry"
+    }
+
+    if ($env:TMUX_KEEP_TEST -eq "user") {
+        Get-Process mstsc -ErrorAction SilentlyContinue | Stop-Process -Force
+        SignIn "signin2"
+    }
+    if ($env:TMUX_KEEP_TEST -eq "user" -and $user) {
+        # The outer server plays the user's terminal, as in attach.ps1.
+        Desktop "again" @'
+& .\tmux.exe -L keepouter -f NUL new-session -d -x 100 -y 30
+& .\tmux.exe -L keepouter send-keys "$dir\tmux.exe -L keeptest attach" Enter
+for ($i = 0; $i -lt 100 -and -not (& .\tmux.exe -L keeptest list-clients); $i++) { Start-Sleep -Milliseconds 200 }
+& .\tmux.exe -L keepouter send-keys 'echo left-%TMUX_KEEP_LEFT%' Enter
+for ($i = 0; $i -lt 50; $i++) {
+    $t = & .\tmux.exe -L keepouter capture-pane -p | Out-String
+    if ($t -match 'left-behind') { break }
+    Start-Sleep -Milliseconds 200
+}
+Say $t.Trim()
+Check ($t -match 'left-behind') 'signed in again: tmux attach shows the old shell'
+$shell = & .\tmux.exe -L keeptest list-panes -t shell -F '#{pane_pid}'
+Check ($shell -and $shell -eq (Get-Content "$dir\work\shell.txt")) 'and it is the same process'
+$here = whoami /user /priv | Out-String
+& .\tmux.exe -L keeptest send-keys -t shell "whoami /user /priv > $dir\work\who2.txt & echo x > C:\Windows\tmux-keep-test.txt & echo x > $dir\work\done.txt" Enter
+for ($i = 0; $i -lt 50 -and -not (Test-Path "$dir\work\done.txt"); $i++) { Start-Sleep -Milliseconds 200 }
+Check (Test-Path "$dir\work\done.txt") 'the old shell runs what is typed'
+Check ($here -eq (Get-Content "$dir\work\who2.txt" | Out-String)) 'with the user and the privileges of the desktop'
+Check (-not (Test-Path C:\Windows\tmux-keep-test.txt)) 'and it cannot write to C:\Windows'
+& .\tmux.exe -L keepouter kill-server
+'@
+        $session = Session
+        if ($null -ne $session) { logoff $session }
+        Get-Process mstsc -ErrorAction SilentlyContinue | Stop-Process -Force
     }
 }
 
@@ -316,5 +412,6 @@ if ($dir) {
     Check (-not (Test-Path "$env:ProgramFiles\tmux-keep")) "its folder is gone"
     Check (-not (Get-Process tmux -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir\*" })) "and no server of it is left"
     Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+    if ($first) { net user tmux-keep-test /delete | Out-Null }
 }
 Write-Host "checks that failed: $script:failed"

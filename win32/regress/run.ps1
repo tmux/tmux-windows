@@ -38,8 +38,8 @@ foreach ($s in Get-ChildItem (Join-Path $PSScriptRoot "scripts\*.ps1") | Sort-Ob
     $p = Start-Process -FilePath $ps -NoNewWindow -PassThru -RedirectStandardOutput $out `
         -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$($s.FullName)`""
     $null = $p.Handle
-    if (-not $p.WaitForExit(300000)) {
-        $p.Kill(); Get-Content $out; Write-Host "===== $($s.Name): TIMEOUT after 300 s"
+    if (-not $p.WaitForExit(600000)) {
+        $p.Kill(); Get-Content $out; Write-Host "===== $($s.Name): TIMEOUT after 600 s"
         $failed++; continue
     }
     $text = Get-Content $out

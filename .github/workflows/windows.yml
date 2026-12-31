@@ -6,7 +6,7 @@ name: windows
 
 on:
   push:
-    branches: [main, "release_*"]
+    branches: [main, "release_*", "test_*"]
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -66,12 +66,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Only Windows Server lets a second user sign in (see keep.ps1).
           - os: windows-2022
             arch: x86_64
+            keep: user
           - os: windows-2025
             arch: x86_64
+            keep: user
           - os: windows-11-arm
             arch: aarch64
+            keep: 1
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -86,7 +90,7 @@ jobs:
       - name: Test
         shell: pwsh
         env:
-          TMUX_KEEP_TEST: "1"
+          TMUX_KEEP_TEST: ${{ matrix.keep }}
         run: |
           cmd /c ver
           ./win32/regress/run.ps1 out
