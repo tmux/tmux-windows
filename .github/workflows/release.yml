@@ -46,6 +46,13 @@ jobs:
           case "$VERSION" in
           *[!0-9A-Za-z._-]*) echo "a version is letters, digits, dots, - and _" >&2; exit 1 ;;
           esac
+          # Started from the wrong branch, or before the tmux release is
+          # merged, this would give everyone another tmux than it says.
+          tmux=$(sed -n 's/^AC_INIT(\[tmux\], *\([0-9.]*[a-z]*\))$/\1/p' configure.ac)
+          case "$VERSION" in
+          ""|"$tmux"-[1-9]*) ;;
+          *) echo "no $VERSION from $GITHUB_REF_NAME, which has $(grep '^AC_INIT' configure.ac)" >&2; exit 1 ;;
+          esac
           sha=$(git rev-parse HEAD)
           echo "sha=$sha" >>"$GITHUB_OUTPUT"
           last=$(gh release list --limit 100 --json tagName \
